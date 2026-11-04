@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { CollapsingBlock, LIFT, RisingPanel } from "@/src/components/sheet/RisingPanel";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AttributeKey, Attributes } from "@/src/domain/character";
 import { ATTRIBUTE_LABELS } from "@/src/domain/gameData";
-import { attributeRollModifier, rollResultFromTotal } from "@/src/domain/diceRules";
+import { attributeRollModifier, roll2d6, rollResultFromTotal, type RollResult } from "@/src/domain/diceRules";
 import * as rollStorage from "@/src/storage/rollHistory";
 import type { RollEntry } from "@/src/storage/rollHistory";
 import { Button } from "@/src/components/ui/Button";
-import { Card, SectionHeading } from "@/src/components/ui/Screen";
 import { cn } from "@/src/lib/cn";
 
 const ATTRIBUTE_KEYS: AttributeKey[] = ["foco", "vontade", "harmonia", "criatividade"];
@@ -30,21 +32,41 @@ const PIP_CELLS: Record<number, boolean[]> = {
   6: [true, false, true, true, false, true, true, false, true],
 };
 
+export interface RollRequest {
+  token: number;
+  key?: string;
+  attribute: AttributeKey;
+  bonus?: number;
+  flat?: boolean;
+  label: string;
+}
+
+export interface SettledRoll {
+  key?: string;
+  d1: number;
+  d2: number;
+  modifier: number;
+  total: number;
+  result: RollResult;
+  label: string;
+}
+
 function DieFace({ value, tumbling }: { value: number; tumbling: boolean }) {
-  const tilt = useRef(new Animated.Value(0)).current;
+  const tilt = useSharedValue(0);
 
   useEffect(() => {
     if (!tumbling) {
-      tilt.setValue(0);
+      tilt.value = withTiming(0, { duration: 90, reduceMotion: ReduceMotion.Never });
       return;
     }
-    Animated.sequence([
-      Animated.timing(tilt, { toValue: 1, duration: 90, useNativeDriver: true }),
-      Animated.timing(tilt, { toValue: 0, duration: 90, useNativeDriver: true }),
-    ]).start();
+    tilt.value = withTiming(1, { duration: 90, reduceMotion: ReduceMotion.Never }, (finished) => {
+      if (finished) tilt.value = withTiming(0, { duration: 90, reduceMotion: ReduceMotion.Never });
+    });
   }, [tilt, tumbling, value]);
 
-  const rotate = tilt.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "14deg"] });
+  const faceStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${tilt.value * 14}deg` }],
+  }));
   const pips = PIP_CELLS[value] ?? PIP_CELLS[1];
   const size = 72;
   const pad = 10;
@@ -53,14 +75,16 @@ function DieFace({ value, tumbling }: { value: number; tumbling: boolean }) {
 
   return (
     <Animated.View
-      style={{
-        transform: [{ rotate }],
+      style={[
+        faceStyle,
+        {
         width: size,
         height: size,
         borderWidth: 1,
         borderColor: "#E0BE83",
         backgroundColor: "#201B14",
-      }}
+      },
+      ]}
     >
       {pips.map((filled, index) => {
         if (!filled) return null;
@@ -84,143 +108,255 @@ function DieFace({ value, tumbling }: { value: number; tumbling: boolean }) {
   );
 }
 
-export function DiceRoller({ attributes, conditions }: { attributes: Attributes; conditions: string[] }) {
+export function DiceRoller({
+  attributes,
+  conditions,
+  request,
+  onSettled,
+}: {
+  attributes: Attributes;
+  conditions: string[];
+  request?: RollRequest | null;
+  onSettled?: (roll: SettledRoll) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [open, setOpen] = useState(false);
   const [attribute, setAttribute] = useState<AttributeKey>("foco");
-  const [result, setResult] = useState<{ d1: number; d2: number; modifier: number; total: number } | null>(null);
+  const [pin, setPin] = useState<{ bonus: number; flat: boolean; label: string } | null>(null);
+  const [result, setResult] = useState<{ d1: number; d2: number; modifier: number; total: number; label: string } | null>(null);
   const [faces, setFaces] = useState<[number, number]>([6, 6]);
   const [rolling, setRolling] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [hidingEntries, setHidingEntries] = useState(false);
+  const hidingEntriesRef = useRef(false);
   const [entries, setEntries] = useState<RollEntry[]>([]);
-  const resultOpacity = useRef(new Animated.Value(0)).current;
+  hidingEntriesRef.current = hidingEntries;
+  const resultOpacity = useSharedValue(0);
+  const progress = useSharedValue(0);
+  const contentHeight = useSharedValue(0);
+  const shownHeight = useSharedValue(0);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastToken = useRef(0);
+  const onSettledRef = useRef(onSettled);
+  useEffect(() => {
+    onSettledRef.current = onSettled;
+  }, [onSettled]);
 
   const loadHistory = useCallback(async () => {
     setEntries(await rollStorage.loadRollHistory());
   }, []);
 
-  const modifier = attributeRollModifier(attribute, attributes[attribute], conditions);
+  const rollNow = useCallback(
+    (spec: { attribute: AttributeKey; bonus: number; flat: boolean; label: string; key?: string }) => {
+      const mod =
+        (spec.flat ? 0 : attributeRollModifier(spec.attribute, attributes[spec.attribute], conditions)) + spec.bonus;
+      const { d1, d2, total } = roll2d6(mod);
+      if (timer.current) clearInterval(timer.current);
+      setFaces([Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1]);
+      setRolling(true);
+      setResult(null);
+      let ticks = 0;
+      timer.current = setInterval(() => {
+        ticks += 1;
+        if (ticks < 6) {
+          setFaces([Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1]);
+          return;
+        }
+        if (timer.current) clearInterval(timer.current);
+        timer.current = null;
+        setFaces([d1, d2]);
+        resultOpacity.value = 0;
+        setResult({ d1, d2, modifier: mod, total, label: spec.label });
+        resultOpacity.value = withTiming(1, LIFT);
+        setRolling(false);
+        const settled = { ...spec, d1, d2, modifier: mod, total, result: rollResultFromTotal(total) };
+        onSettledRef.current?.(settled);
+        void rollStorage.addRoll(d1, d2, { attribute: spec.label, modifier: mod }).then(loadHistory);
+      }, 220);
+    },
+    [attributes, conditions, loadHistory, resultOpacity]
+  );
 
-  const roll = async () => {
-    const d1 = Math.floor(Math.random() * 6) + 1;
-    const d2 = Math.floor(Math.random() * 6) + 1;
-    const total = d1 + d2 + modifier;
-    setFaces([Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1]);
-    setRolling(true);
-    let ticks = 0;
-    const timer = setInterval(() => {
-      ticks += 1;
-      if (ticks < 6) {
-        setFaces([Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1]);
-        return;
-      }
-      clearInterval(timer);
-      setFaces([d1, d2]);
-      setResult({ d1, d2, modifier, total });
-      resultOpacity.setValue(0);
-      Animated.timing(resultOpacity, { toValue: 1, duration: 220, useNativeDriver: true }).start();
-      setRolling(false);
-      void rollStorage.addRoll(d1, d2, { attribute: ATTRIBUTE_LABELS[attribute], modifier }).then(loadHistory);
-    }, 220);
-  };
+  useEffect(() => {
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    progress.value = withTiming(open ? 1 : 0, LIFT);
+  }, [open, progress]);
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+  }));
+  const clipStyle = useAnimatedStyle(() => ({
+    height: progress.value * shownHeight.value,
+  }));
+  const resultStyle = useAnimatedStyle(() => ({
+    opacity: resultOpacity.value,
+    transform: [{ translateY: (1 - resultOpacity.value) * 18 }],
+  }));
+
+  useEffect(() => {
+    if (!request || request.token === lastToken.current) return;
+    lastToken.current = request.token;
+    const next = {
+      attribute: request.attribute,
+      bonus: request.bonus ?? 0,
+      flat: Boolean(request.flat),
+      label: request.label,
+      key: request.key,
+    };
+    setAttribute(next.attribute);
+    setPin({ bonus: next.bonus, flat: next.flat, label: next.label });
+    setOpen(true);
+    rollNow(next);
+  }, [request, rollNow]);
 
   const label = result ? rollResultFromTotal(result.total) : null;
+  const barTitle = pin?.label ?? "2d6";
 
   return (
-    <Card className="gap-4">
-      <SectionHeading
-        title="Rolagem 2d6"
-        description="O resultado soma os 2d6 ao atributo efetivo."
-        action={
-        <Pressable
-          className="min-h-[40px] justify-center border border-border bg-muted px-3"
-          onPress={async () => {
-            if (!showHistory) await loadHistory();
-            setShowHistory((s) => !s);
-          }}
-        >
-          <Text className="font-mono text-xs font-bold text-muted-foreground">
-            {showHistory ? "Fechar" : "Histórico"}
-          </Text>
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      <Animated.View pointerEvents={open ? "auto" : "none"} style={[StyleSheet.absoluteFill, backdropStyle]}>
+        <Pressable accessibilityLabel="Fechar rolagem" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)}>
+          <View className="flex-1 bg-black/55" />
         </Pressable>
-        }
-      />
-
-      <View className="flex-row gap-2">
-        {ATTRIBUTE_KEYS.map((key) => {
-          const selected = attribute === key;
-          return (
-            <Pressable
-              key={key}
-              onPress={() => setAttribute(key)}
-              className={cn(
-                "min-h-[52px] flex-1 items-center justify-center border px-1 py-2",
-                selected ? "border-primary bg-primary-soft" : "border-border bg-card-strong"
-              )}
-            >
-              <Text className={cn("font-mono text-[10px] font-bold", selected ? "text-sand" : "text-muted-foreground")}>
-                {ATTRIBUTE_LABELS[key].toUpperCase()}
-              </Text>
-              <Text className="mt-1 font-mono text-sm font-bold text-foreground">{signed(attributes[key])}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Pressable
-        onPress={roll}
-        disabled={rolling}
-        className="min-h-[120px] items-center justify-center border border-primary bg-primary-soft py-4"
-      >
-        <View className="flex-row items-center gap-3">
-          <DieFace value={faces[0]} tumbling={rolling} />
-          <DieFace value={faces[1]} tumbling={rolling} />
-        </View>
-        {result && !rolling ? (
-          <Text className="mt-3 font-mono text-sm text-foreground">
-            {`${signed(result.modifier)} · total ${result.total}`}
-          </Text>
-        ) : null}
-        {label && !rolling ? (
-          <Animated.Text
-            style={{
-              opacity: resultOpacity,
-              marginTop: 4,
-              fontFamily: "SpaceMono",
-              fontSize: 14,
-              fontWeight: "700",
-              color: RESULT_COLOR[label],
+      </Animated.View>
+      <View className="mt-auto border-t border-primary bg-card" style={{ paddingBottom: Math.max(insets.bottom, 8) }}>
+        <Animated.View style={[{ overflow: "hidden" }, clipStyle]}>
+          <View
+            style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
+            collapsable={false}
+            onLayout={(event) => {
+              const next = event.nativeEvent.layout.height;
+              if (next <= 0 || Math.abs(next - contentHeight.value) < 1) return;
+              contentHeight.value = next;
+              shownHeight.value = shownHeight.value === 0 ? next : withTiming(next, LIFT);
             }}
           >
-            {label}
-          </Animated.Text>
-        ) : null}
-      </Pressable>
-
-      {showHistory && (
-        <View className="overflow-hidden border border-border bg-card-strong">
-          {entries.length === 0 ? (
-            <Text className="px-3 py-4 text-center font-mono text-xs text-muted-foreground">Nenhuma rolagem</Text>
-          ) : (
-            <ScrollView style={{ maxHeight: 160 }} contentContainerStyle={{ gap: 8, padding: 12 }}>
-              {entries.slice(0, 10).map((e) => (
-                <Text key={e.id} className="font-mono text-xs leading-5" style={{ color: RESULT_COLOR[e.result] ?? "#B5A68F" }}>
-                  {e.d1}+{e.d2}
-                  {e.modifier !== undefined ? ` ${e.modifier >= 0 ? "+" : ""}${e.modifier}` : ""}={e.total}
-                  {e.attribute ? ` ${e.attribute}` : ""} — {e.result}
-                </Text>
-              ))}
+            <ScrollView style={{ maxHeight: height * 0.62 }} contentContainerStyle={{ gap: 16, padding: 16 }} keyboardShouldPersistTaps="handled">
+              <Text className="font-mono text-xs leading-5 text-muted-foreground">
+                {pin ? `${pin.label} · ${pin.flat ? "2d6" : ATTRIBUTE_LABELS[attribute]}${pin.bonus ? ` +${pin.bonus}` : ""}` : "Soma os 2d6 ao atributo efetivo."}
+              </Text>
+              <View className="flex-row gap-2">
+                {ATTRIBUTE_KEYS.map((key) => {
+                  const selected = attribute === key && !pin?.flat;
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => {
+                        setAttribute(key);
+                        setPin(null);
+                      }}
+                      className={cn(
+                        "min-h-[52px] flex-1 items-center justify-center border px-1 py-2",
+                        selected ? "border-primary bg-primary-soft" : "border-border bg-card-strong"
+                      )}
+                    >
+                      <Text className={cn("font-mono text-[10px] font-bold", selected ? "text-sand" : "text-muted-foreground")}>
+                        {ATTRIBUTE_LABELS[key].toUpperCase()}
+                      </Text>
+                      <Text className="mt-1 font-mono text-sm font-bold text-foreground">{signed(attributes[key])}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable
+                onPress={() =>
+                  rollNow({
+                    attribute,
+                    bonus: pin?.bonus ?? 0,
+                    flat: Boolean(pin?.flat),
+                    label: pin?.label ?? ATTRIBUTE_LABELS[attribute],
+                  })
+                }
+                disabled={rolling}
+                className="min-h-[120px] items-center justify-center border border-primary bg-primary-soft py-4"
+              >
+                <View className="flex-row items-center gap-3">
+                  <DieFace value={faces[0]} tumbling={rolling} />
+                  <DieFace value={faces[1]} tumbling={rolling} />
+                </View>
+                {result && !rolling && label ? (
+                  <Animated.View style={[{ marginTop: 12, alignItems: "center" }, resultStyle]}>
+                    <Text className="font-mono text-sm text-foreground">
+                      {`${signed(result.modifier)} · total ${result.total}`}
+                    </Text>
+                    <Text
+                      className="mt-1 font-mono text-sm font-bold"
+                      style={{ color: RESULT_COLOR[label] }}
+                    >
+                      {label}
+                    </Text>
+                  </Animated.View>
+                ) : null}
+              </Pressable>
+              <View>
+              <Pressable
+                className="min-h-[40px] items-center justify-center border border-border bg-muted"
+                onPress={async () => {
+                  if (!showHistory) await loadHistory();
+                  setShowHistory((shown) => !shown);
+                }}
+              >
+                <Text className="font-mono text-xs font-bold text-muted-foreground">{showHistory ? "Fechar histórico" : "Histórico"}</Text>
+              </Pressable>
+              <RisingPanel open={showHistory}>
+                <View className="mt-2 overflow-hidden border border-border bg-card-strong">
+                  <CollapsingBlock
+                    collapsed={hidingEntries}
+                    onCollapsed={() => {
+                      if (!hidingEntriesRef.current) return;
+                      setEntries([]);
+                      setHidingEntries(false);
+                    }}
+                  >
+                    {entries.length === 0 ? (
+                      <Text className="px-3 py-4 text-center font-mono text-xs text-muted-foreground">Nenhuma rolagem</Text>
+                    ) : (
+                      entries.slice(0, 10).map((entry) => (
+                        <Text key={entry.id} className="px-3 py-2 font-mono text-xs leading-5" style={{ color: RESULT_COLOR[entry.result] ?? "#B5A68F" }}>
+                          {entry.d1}+{entry.d2}
+                          {entry.modifier !== undefined ? ` ${entry.modifier >= 0 ? "+" : ""}${entry.modifier}` : ""}={entry.total}
+                          {entry.attribute ? ` ${entry.attribute}` : ""} — {entry.result}
+                        </Text>
+                      ))
+                    )}
+                  </CollapsingBlock>
+                  <Button
+                    label="Limpar histórico"
+                    variant="ghost"
+                    textClassName="text-destructive"
+                    disabled={hidingEntries || entries.length === 0}
+                    onPress={async () => {
+                      await rollStorage.clearRollHistory();
+                      setHidingEntries(true);
+                    }}
+                  />
+                </View>
+              </RisingPanel>
+              </View>
             </ScrollView>
-          )}
-          <Button
-            label="Limpar histórico"
-            variant="ghost"
-            textClassName="text-destructive"
-            onPress={async () => {
-              await rollStorage.clearRollHistory();
-              await loadHistory();
-            }}
-          />
-        </View>
-      )}
-    </Card>
+          </View>
+        </Animated.View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen((current) => !current)}
+          className="min-h-[52px] flex-row items-center justify-between px-4"
+        >
+          <Text className="font-mono text-xs font-bold uppercase tracking-wider text-sand">{open ? "Fechar" : "Rolar"}</Text>
+          <Text className="mx-3 flex-1 text-center font-mono text-sm font-bold text-foreground" numberOfLines={1}>
+            {barTitle}
+          </Text>
+          <Text className="font-mono text-xs font-bold" style={{ color: label ? RESULT_COLOR[label] : "#B5A68F" }}>
+            {result && !rolling ? `${result.total} · ${label}` : "2d6"}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }

@@ -15,6 +15,7 @@ interface ScreenProps extends ScrollViewProps {
   maxWidth?: number;
   contentClassName?: string;
   avoidKeyboard?: boolean;
+  bottomInset?: number;
 }
 
 export function Screen({
@@ -22,6 +23,7 @@ export function Screen({
   maxWidth = 720,
   contentClassName,
   avoidKeyboard = false,
+  bottomInset = 0,
   ...props
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
@@ -35,7 +37,7 @@ export function Screen({
     >
       <View
         className={cn("w-full self-center px-4 pt-4 gap-4", contentClassName)}
-        style={{ maxWidth, paddingBottom: Math.max(insets.bottom, 16) + 20 }}
+        style={{ maxWidth, paddingBottom: Math.max(insets.bottom, 16) + 20 + bottomInset }}
       >
         <PatternBand className="-mx-4 mb-1" />
         {children}
