@@ -7,6 +7,7 @@ import {
   ATTRIBUTE_LABELS,
   COMBAT_TECHNIQUES,
   TECHNIQUE_CATEGORIES,
+  TECHNIQUE_ROLL_ATTRIBUTE,
   DAMAGE_TYPES,
   NEGATIVE_CONDITIONS,
   COMBAT_CONDITIONS,
@@ -14,7 +15,7 @@ import {
   type ConditionEffect,
   SPECIFIC_SKILLS,
 } from "@/src/domain/gameData";
-import type { AttributeKey } from "@/src/domain/character";
+import type { AttributeKey, TechniqueCategory } from "@/src/domain/character";
 import {
   borrowedSkillOptions,
   extraEvadeOptions,
@@ -26,12 +27,17 @@ import {
   normalizeCharacterBuild,
 } from "@/src/domain/characterBuild";
 import { conditionsReplacedBy, getBuiltAttributes } from "@/src/domain/characterRules";
+import type { RollResult } from "@/src/domain/diceRules";
 import {
-  ARCHETYPE_SKILL_DESCRIPTIONS,
-  COMBAT_TECHNIQUE_DESCRIPTIONS,
-  SPECIFIC_SKILL_DESCRIPTIONS,
+  ARCHETYPE_SKILLS,
+  COMBAT_TECHNIQUE_TEXT,
+  SPECIFIC_SKILLS_TEXT,
+  type SkillRoll,
+  type SkillText,
 } from "@/src/domain/skillDescriptions";
-import { DiceRoller } from "@/src/components/sheet/DiceRoller";
+import { DiceRoller, type RollRequest } from "@/src/components/sheet/DiceRoller";
+import { RisingPanel } from "@/src/components/sheet/RisingPanel";
+import { SkillTextView } from "@/src/components/sheet/SkillTextView";
 import { Input } from "@/src/components/ui/Input";
 import { useHomebrew } from "@/src/hooks/useHomebrew";
 import { cn } from "@/src/lib/cn";
@@ -53,6 +59,12 @@ const ATTRIBUTE_GRID: AttributeKey[][] = [
 
 function signed(value: number) {
   return value >= 0 ? `+${value}` : String(value);
+}
+
+function rollStat(roll: SkillRoll) {
+  if (roll.flat) return "2d6";
+  const bonus = roll.bonus ? ` +${roll.bonus}` : "";
+  return `${ATTRIBUTE_LABELS[roll.attribute]}${bonus}`;
 }
 
 function ConditionChip({
@@ -117,6 +129,7 @@ export default function SheetScreen() {
   const enterX = useRef(new Animated.Value(0)).current;
   const [paneWidth, setPaneWidth] = useState(0);
   const [paneHeight, setPaneHeight] = useState(0);
+  const paneHeightRef = useRef(0);
   const [outgoing, setOutgoing] = useState<SheetPage | null>(null);
   const [slideToken, setSlideToken] = useState(0);
   const direction = useRef<1 | -1>(1);
@@ -127,6 +140,11 @@ export default function SheetScreen() {
   const hpScale = useRef(new Animated.Value(1)).current;
   const previousHp = useRef<number | null>(null);
   const [hpTone, setHpTone] = useState<"up" | "down" | null>(null);
+  const [check, setCheck] = useState<{ key: string; result: RollResult } | null>(null);
+  const [openMove, setOpenMove] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const [rollRequest, setRollRequest] = useState<RollRequest | null>(null);
+  const rollToken = useRef(0);
 
   useEffect(() => {
     if (!character) return;
@@ -170,6 +188,7 @@ export default function SheetScreen() {
     enterX.setValue(forward ? paneWidth : -paneWidth);
     awaitingLayout.current = true;
     sliding.current = true;
+    setPaneHeight(paneHeightRef.current);
     setOutgoing(page);
     setPage(next);
   };
@@ -224,6 +243,233 @@ export default function SheetScreen() {
     ...(SPECIFIC_SKILLS[character.archetype] || []),
     ...brew.getSpecificSkills(character.archetype).map((s) => s.name),
   ];
+
+  const rollMove = (key: string, name: string, roll: SkillRoll) => {
+    rollToken.current += 1;
+    setRollRequest({
+      token: rollToken.current,
+      key,
+      attribute: roll.attribute,
+      bonus: roll.bonus,
+      flat: roll.flat,
+      label: name,
+    });
+  };
+
+  const moveCard = (item: {
+    key: string;
+    category: string;
+    name: string;
+    roll?: SkillRoll;
+    text?: SkillText;
+    fallback?: string;
+    swap?: { name: string; hint?: string; text?: SkillText; fallback?: string; onPick: () => void }[];
+  }) => {
+    const rolled = check?.key === item.key ? check : null;
+    const roll = item.name ? item.roll : undefined;
+    const hasDetails = Boolean(item.text?.complete || item.text?.partial || item.text?.failure);
+    const open = openMove === item.key;
+    const choices = (item.swap ?? []).filter((option) => option.name !== item.name);
+    const swapping = replacing === item.key;
+    const body = (
+      <>
+        <Text className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.category}</Text>
+        <Text className="mt-1 font-mono text-sm font-bold text-foreground">{item.name || "Nenhuma escolhida"}</Text>
+        {roll || hasDetails ? (
+          <Text className="mt-2 font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
+            {open ? "Toque para fechar" : "Toque para abrir"}
+          </Text>
+        ) : null}
+        <SkillTextView
+          text={item.text}
+          fallback={item.fallback}
+          active={rolled?.result}
+          details={open}
+          animateDetails={hasDetails}
+        />
+      </>
+    );
+    const swapList = editing && choices.length > 0 ? (
+      <View>
+        <Pressable
+          onPress={() => setReplacing(swapping ? null : item.key)}
+          className="mt-3 min-h-[40px] items-center justify-center border border-primary bg-primary-soft"
+        >
+          <Text className="font-mono text-xs font-bold text-sand">{swapping ? "FECHAR" : item.name ? "TROCAR" : "ESCOLHER"}</Text>
+        </Pressable>
+        <RisingPanel open={swapping}>
+          <View className="gap-2 pt-2">
+            {choices.map((option) => (
+              <Pressable
+                key={`${option.hint ?? "opcao"}-${option.name}`}
+                onPress={() => {
+                  option.onPick();
+                  setReplacing(null);
+                }}
+                className="border border-border bg-card px-3 py-3"
+              >
+                {option.hint ? (
+                  <Text className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{option.hint}</Text>
+                ) : null}
+                <Text className="font-mono text-sm text-foreground">{option.name}</Text>
+                <SkillTextView text={option.text} fallback={option.fallback} details={false} />
+              </Pressable>
+            ))}
+          </View>
+        </RisingPanel>
+      </View>
+    ) : null;
+    const frame = cn("border px-4 py-3", open ? "border-primary bg-primary-soft" : "border-border bg-card-strong");
+    if (!roll && !hasDetails) {
+      return (
+        <View key={item.key} className={frame}>
+          {body}
+          {swapList}
+        </View>
+      );
+    }
+    return (
+      <View key={item.key} className={frame}>
+        <Pressable onPress={() => setOpenMove(open ? null : item.key)}>{body}</Pressable>
+        {roll ? (
+          <RisingPanel open={open}>
+            <Pressable
+              onPress={() => rollMove(item.key, item.name, roll)}
+              className="mt-3 min-h-[40px] items-center justify-center border border-primary bg-primary"
+            >
+              <Text className="font-mono text-xs font-bold text-white">ROLAR · {rollStat(roll)}</Text>
+            </Pressable>
+          </RisingPanel>
+        ) : null}
+        {swapList}
+      </View>
+    );
+  };
+
+  const techniqueChoices = (category: TechniqueCategory, current: string, onPick: (name: string) => void) =>
+    [...COMBAT_TECHNIQUES[category].options, ...brew.getCombatTechniques(category).map((item) => item.name)]
+      .filter((name, index, all) => name !== current && all.indexOf(name) === index)
+      .map((name) => ({
+        name,
+        text: COMBAT_TECHNIQUE_TEXT[name],
+        fallback: brew.items.find((entry) => entry.name === name)?.description,
+        onPick: () => onPick(name),
+      }));
+
+  const pickTechnique = (category: TechniqueCategory, name: string) => {
+    saveCharacter(
+      normalizeCharacterBuild({
+        ...character,
+        combatTechniques: { ...character.combatTechniques, [category]: name },
+      })
+    );
+  };
+
+  const techniqueMoves = [
+    {
+      key: "attack",
+      category: "attack" as TechniqueCategory,
+      label: COMBAT_TECHNIQUES.attack.label,
+      name: character.combatTechniques.attack,
+      swap: techniqueChoices("attack", character.combatTechniques.attack, (name) => pickTechnique("attack", name)),
+    },
+    {
+      key: "defend",
+      category: "defend" as TechniqueCategory,
+      label: COMBAT_TECHNIQUES.defend.label,
+      name: character.combatTechniques.defend,
+      swap: techniqueChoices("defend", character.combatTechniques.defend, (name) => pickTechnique("defend", name)),
+    },
+    {
+      key: "evade",
+      category: "evade" as TechniqueCategory,
+      label: COMBAT_TECHNIQUES.evade.label,
+      name: character.combatTechniques.evade,
+      swap: techniqueChoices("evade", character.combatTechniques.evade, (name) => pickTechnique("evade", name)),
+    },
+    ...(character.extraEvadeTechnique || (editing && needsExtraEvade(character))
+      ? [{
+          key: "extra-evade",
+          category: "evade" as TechniqueCategory,
+          label: "Evadir e Observar · extra",
+          name: character.extraEvadeTechnique ?? "",
+          swap: extraEvadeOptions(character.combatTechniques.evade).map((name) => ({
+            name,
+            text: COMBAT_TECHNIQUE_TEXT[name],
+            onPick: () => saveCharacter(normalizeCharacterBuild({ ...character, extraEvadeTechnique: name })),
+          })),
+        }]
+      : []),
+    {
+      key: "heal",
+      category: "heal" as TechniqueCategory,
+      label: COMBAT_TECHNIQUES.heal.label,
+      name: character.combatTechniques.heal,
+      swap: techniqueChoices("heal", character.combatTechniques.heal, (name) => pickTechnique("heal", name)),
+    },
+    ...(character.extraTechnique?.name || (editing && needsExtraTechnique(character))
+      ? [{
+          key: "extra-technique",
+          category: (character.extraTechnique?.category ?? "attack") as TechniqueCategory,
+          label: character.extraTechnique?.name
+            ? `${COMBAT_TECHNIQUES[character.extraTechnique.category].label} · extra`
+            : "Técnica extra",
+          name: character.extraTechnique?.name ?? "",
+          swap: TECHNIQUE_CATEGORIES.flatMap((category) =>
+            extraTechniqueOptions(category, character.combatTechniques[category]).map((name) => ({
+              name,
+              hint: COMBAT_TECHNIQUES[category].label,
+              text: COMBAT_TECHNIQUE_TEXT[name],
+              onPick: () =>
+                saveCharacter(normalizeCharacterBuild({ ...character, extraTechnique: { category, name } })),
+            }))
+          ),
+        }]
+      : []),
+    ...grantedTechniques(character).map((technique) => ({
+      key: `granted-${technique.name}`,
+      category: technique.category,
+      label: `Concedida · ${COMBAT_TECHNIQUES[technique.category].label}`,
+      name: technique.name,
+    })),
+  ];
+
+  const skillChoices = (names: string[], current: string, onPick: (name: string) => void) =>
+    names
+      .filter((name) => name !== current)
+      .map((name) => ({
+        name,
+        text: ARCHETYPE_SKILLS[name] ?? SPECIFIC_SKILLS_TEXT[name],
+        fallback: brew.items.find((entry) => entry.name === name)?.description,
+        onPick: () => onPick(name),
+      }));
+
+  const skillMoves = [
+    { key: "archetype", category: "Arquétipo", name: character.archetypeSkill },
+    {
+      key: "specific",
+      category: "Específica",
+      name: character.specificSkill,
+      swap: skillChoices(specificOptions, character.specificSkill, (name) =>
+        saveCharacter(normalizeCharacterBuild({ ...character, specificSkill: name }))
+      ),
+    },
+    ...(character.borrowedSkill || (editing && needsBorrowedSkill(character.specificSkill))
+      ? [{
+          key: "borrowed",
+          category: "Saga",
+          name: character.borrowedSkill ?? "",
+          swap: skillChoices(borrowedSkillOptions(character.archetype), character.borrowedSkill ?? "", (name) =>
+            saveCharacter(normalizeCharacterBuild({ ...character, borrowedSkill: name }))
+          ),
+        }]
+      : []),
+  ];
+
+  const adjustMaxHp = (delta: number) => {
+    const baseHp = Math.max(1, character.baseHp + delta);
+    saveCharacter({ ...character, baseHp, currentHp: Math.min(character.currentHp, baseHp) });
+  };
 
   const adjustAttribute = (key: AttributeKey, field: "baseAttributes" | "bonusAttributes", delta: number) => {
     saveCharacter({
@@ -334,7 +580,7 @@ export default function SheetScreen() {
 
   return (
     <View className="flex-1 bg-background">
-    <Screen maxWidth={800} avoidKeyboard>
+    <Screen maxWidth={800} avoidKeyboard bottomInset={64}>
       {editing ? (
         <View className="border border-accent bg-card px-4 py-3">
           <Text className="font-mono text-xs font-bold text-accent">⚠ MODO_EDIÇÃO // ATIVO</Text>
@@ -351,7 +597,13 @@ export default function SheetScreen() {
           ) : (
             <Text className="flex-1 font-display text-2xl font-bold text-foreground">{character.name}</Text>
           )}
-          <Pressable className="min-h-[44px] justify-center border border-primary bg-primary-soft px-3" onPress={() => setEditing(!editing)}>
+          <Pressable
+            className="min-h-[44px] justify-center border border-primary bg-primary-soft px-3"
+            onPress={() => {
+              setReplacing(null);
+              setEditing(!editing);
+            }}
+          >
             <Text className="font-mono text-xs font-bold text-sand">{editing ? "CONCLUIR" : "EDITAR"}</Text>
           </Pressable>
         </View>
@@ -381,7 +633,7 @@ export default function SheetScreen() {
       </View>
 
       <View
-        style={{ overflow: "hidden", height: paneHeight || undefined }}
+        style={{ overflow: "hidden", height: outgoing ? paneHeight || undefined : undefined }}
         onLayout={(event) => {
           const width = event.nativeEvent.layout.width;
           setPaneWidth((current) => (Math.abs(width - current) < 1 ? current : width));
@@ -395,7 +647,7 @@ export default function SheetScreen() {
         key={active}
         pointerEvents={leaving ? "none" : "auto"}
         style={{
-          position: paneHeight ? "absolute" : "relative",
+          position: outgoing ? "absolute" : "relative",
           top: 0,
           left: 0,
           width: paneWidth || "100%",
@@ -407,34 +659,47 @@ export default function SheetScreen() {
             onIncomingLayout(height);
             return;
           }
-          if (!outgoing && height > 0) {
-            setPaneHeight((current) => (Math.abs(height - current) < 1 ? current : height));
-          }
+          if (!outgoing && height > 0) paneHeightRef.current = height;
         }}
       >
       {active === "mesa" ? (
       <View className="gap-4">
-      <Card className="flex-row items-center justify-between border-primary">
-        <View>
-          <Text className="font-display text-xs font-bold uppercase tracking-wider text-muted-foreground">Pontos de vida</Text>
-          <Animated.Text
-            className="mt-1 font-mono text-2xl font-bold"
-            style={{
-              color: hpTone === "down" ? "#E05A47" : hpTone === "up" ? "#9FBA72" : "#F2E7CF",
-              transform: [{ scale: editing ? 1 : hpScale }],
-            }}
-          >
-            {shownHp ?? character.currentHp}<Text className="text-muted-foreground"> / {character.baseHp}</Text>
-          </Animated.Text>
+      <Card className="gap-3 border-primary">
+        <View className="flex-row items-center justify-between">
+          <View>
+            <Text className="font-display text-xs font-bold uppercase tracking-wider text-muted-foreground">Pontos de vida</Text>
+            <Animated.Text
+              className="mt-1 font-mono text-2xl font-bold"
+              style={{
+                color: hpTone === "down" ? "#E05A47" : hpTone === "up" ? "#9FBA72" : "#F2E7CF",
+                transform: [{ scale: editing ? 1 : hpScale }],
+              }}
+            >
+              {shownHp ?? character.currentHp}<Text className="text-muted-foreground"> / {character.baseHp}</Text>
+            </Animated.Text>
+          </View>
+          <View className="flex-row items-center gap-3">
+            <Pressable onPress={() => updateHp(-1)} className="h-12 w-12 items-center justify-center border border-border bg-muted">
+              <Text className="font-mono text-xl text-foreground">−</Text>
+            </Pressable>
+            <Pressable onPress={() => updateHp(1)} className="h-12 w-12 items-center justify-center border border-primary bg-primary">
+              <Text className="font-mono text-xl text-white">+</Text>
+            </Pressable>
+          </View>
         </View>
-        <View className="flex-row items-center gap-3">
-          <Pressable onPress={() => updateHp(-1)} className="h-12 w-12 items-center justify-center border border-border bg-muted">
-            <Text className="font-mono text-xl text-foreground">−</Text>
-          </Pressable>
-          <Pressable onPress={() => updateHp(1)} className="h-12 w-12 items-center justify-center border border-primary bg-primary">
-            <Text className="font-mono text-xl text-white">+</Text>
-          </Pressable>
-        </View>
+        {editing ? (
+          <View className="flex-row items-center justify-between">
+            <Text className="font-mono text-[10px] uppercase text-primary">Máxima {character.baseHp}</Text>
+            <View className="flex-row gap-1">
+              <Pressable className="h-9 w-9 items-center justify-center border border-border bg-muted" onPress={() => adjustMaxHp(-1)}>
+                <Text className="text-lg text-sand">−</Text>
+              </Pressable>
+              <Pressable className="h-9 w-9 items-center justify-center border border-primary bg-primary-soft" onPress={() => adjustMaxHp(1)}>
+                <Text className="text-lg text-sand">+</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </Card>
 
       <Card>
@@ -458,176 +723,40 @@ export default function SheetScreen() {
         </Text>
       </Pressable>
 
-      <DiceRoller attributes={effective} conditions={activeConditions} />
       </View>
       ) : null}
 
       {active === "tecnicas" ? (
       <View className="gap-4">
       <Card className="gap-3">
-        <SectionHeading title="Técnicas" description="As que este agente pode usar, com o texto." />
-        {[
-          { category: COMBAT_TECHNIQUES.attack.label, name: character.combatTechniques.attack },
-          { category: COMBAT_TECHNIQUES.defend.label, name: character.combatTechniques.defend },
-          { category: COMBAT_TECHNIQUES.evade.label, name: character.combatTechniques.evade },
-          ...(character.extraEvadeTechnique
-            ? [{ category: "Evadir e Observar · extra", name: character.extraEvadeTechnique }]
-            : []),
-          { category: COMBAT_TECHNIQUES.heal.label, name: character.combatTechniques.heal },
-          ...(character.extraTechnique?.name
-            ? [{ category: `${COMBAT_TECHNIQUES[character.extraTechnique.category].label} · extra`, name: character.extraTechnique.name }]
-            : []),
-          ...grantedTechniques(character).map((technique) => ({ category: "Concedida", name: technique.name })),
-        ].map((item) => {
-          const description =
-            COMBAT_TECHNIQUE_DESCRIPTIONS[item.name] ??
-            brew.items.find((entry) => entry.name === item.name)?.description;
-          return (
-            <View key={`${item.category}-${item.name}`} className="border border-border bg-card-strong px-4 py-3">
-              <Text className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.category}</Text>
-              <Text className="mt-1 font-mono text-sm font-bold text-foreground">{item.name}</Text>
-              {description ? (
-                <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{description}</Text>
-              ) : null}
-            </View>
-          );
-        })}
+        <SectionHeading title="Técnicas" description="Toque para abrir ou fechar. O botão rola o dado." />
+        {techniqueMoves.map((item) =>
+          moveCard({
+            key: item.key,
+            category: item.label,
+            name: item.name,
+            roll: item.name ? { attribute: TECHNIQUE_ROLL_ATTRIBUTE[item.category] } : undefined,
+            text: COMBAT_TECHNIQUE_TEXT[item.name],
+            fallback: brew.items.find((entry) => entry.name === item.name)?.description,
+            swap: "swap" in item ? item.swap : undefined,
+          })
+        )}
       </Card>
 
       <Card className="gap-3">
-        <SectionHeading title="Perícias" />
-        {[
-          { category: "Arquétipo", name: character.archetypeSkill },
-          { category: "Específica", name: character.specificSkill },
-          ...(character.borrowedSkill ? [{ category: "Saga", name: character.borrowedSkill }] : []),
-        ].map((item) => {
-          const description =
-            ARCHETYPE_SKILL_DESCRIPTIONS[item.name] ??
-            SPECIFIC_SKILL_DESCRIPTIONS[item.name] ??
-            brew.items.find((entry) => entry.name === item.name)?.description;
-          return (
-            <View key={`${item.category}-${item.name}`} className="border border-border bg-card-strong px-4 py-3">
-              <Text className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.category}</Text>
-              <Text className="mt-1 font-mono text-sm font-bold text-foreground">{item.name}</Text>
-              {description ? (
-                <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{description}</Text>
-              ) : null}
-            </View>
-          );
+        <SectionHeading title="Perícias" description="Toque para abrir ou fechar. O botão rola, quando a perícia pede teste." />
+        {skillMoves.map((item) => {
+          const text = ARCHETYPE_SKILLS[item.name] ?? SPECIFIC_SKILLS_TEXT[item.name];
+          return moveCard({
+            key: item.key,
+            category: item.category,
+            name: item.name,
+            roll: text?.roll,
+            text,
+            fallback: brew.items.find((entry) => entry.name === item.name)?.description,
+            swap: "swap" in item ? item.swap : undefined,
+          });
         })}
-      </Card>
-
-      <Card className="gap-3">
-        <SectionHeading title="Trocar" description="A escolha muda os textos acima." />
-        <Text className="font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">Específica</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {specificOptions.map((sk) => (
-            <Pressable
-              key={sk}
-              onPress={() => saveCharacter(normalizeCharacterBuild({ ...character, specificSkill: sk }))}
-              className={cn(
-                "min-h-[40px] justify-center border px-3 py-2",
-                character.specificSkill === sk ? "border-accent bg-card-strong" : "border-border"
-              )}
-            >
-              <Text className={cn("font-mono text-xs", character.specificSkill === sk ? "text-accent" : "text-foreground")}>{sk}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {needsBorrowedSkill(character.specificSkill) ? (
-          <View className="gap-2">
-            <Text className="font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Saga · outro arquétipo
-            </Text>
-            <View className="flex-row flex-wrap gap-2">
-              {borrowedSkillOptions(character.archetype).map((sk) => (
-                <Pressable
-                  key={sk}
-                  onPress={() => saveCharacter(normalizeCharacterBuild({ ...character, borrowedSkill: sk }))}
-                  className={cn(
-                    "min-h-[40px] justify-center border px-3 py-2",
-                    character.borrowedSkill === sk ? "border-accent bg-card-strong" : "border-border"
-                  )}
-                >
-                  <Text className={cn("font-mono text-xs", character.borrowedSkill === sk ? "text-accent" : "text-foreground")}>{sk}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
-        <Text className="font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">Curar e Restaurar</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {COMBAT_TECHNIQUES.heal.options.map((opt) => (
-            <Pressable
-              key={opt}
-              onPress={() => saveCharacter({ ...character, combatTechniques: { ...character.combatTechniques, heal: opt } })}
-              className={cn(
-                "min-h-[40px] justify-center border px-3 py-2",
-                character.combatTechniques.heal === opt ? "border-accent bg-card-strong" : "border-border"
-              )}
-            >
-              <Text className={cn("font-mono text-xs", character.combatTechniques.heal === opt ? "text-accent" : "text-foreground")}>{opt}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {needsExtraEvade(character) ? (
-          <View className="gap-2">
-            <Text className="font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Marotagem · Evadir extra
-            </Text>
-            <View className="flex-row flex-wrap gap-2">
-              {extraEvadeOptions(character.combatTechniques.evade).map((opt) => (
-                <Pressable
-                  key={opt}
-                  onPress={() => saveCharacter({ ...character, extraEvadeTechnique: opt })}
-                  className={cn(
-                    "min-h-[40px] justify-center border px-3 py-2",
-                    character.extraEvadeTechnique === opt ? "border-accent bg-card-strong" : "border-border"
-                  )}
-                >
-                  <Text className={cn("font-mono text-xs", character.extraEvadeTechnique === opt ? "text-accent" : "text-foreground")}>{opt}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : null}
-        {needsExtraTechnique(character) ? (
-          <View className="gap-2">
-            <Text className="font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Kryptônia · técnica extra
-            </Text>
-            {TECHNIQUE_CATEGORIES.map((category) => (
-              <View key={category} className="gap-2">
-                <Text className="font-mono text-[10px] uppercase text-muted-foreground">{COMBAT_TECHNIQUES[category].label}</Text>
-                <View className="flex-row flex-wrap gap-2">
-                  {extraTechniqueOptions(category, character.combatTechniques[category]).map((opt) => (
-                    <Pressable
-                      key={opt}
-                      onPress={() => saveCharacter({ ...character, extraTechnique: { category, name: opt } })}
-                      className={cn(
-                        "min-h-[40px] justify-center border px-3 py-2",
-                        character.extraTechnique?.category === category && character.extraTechnique.name === opt
-                          ? "border-accent bg-card-strong"
-                          : "border-border"
-                      )}
-                    >
-                      <Text
-                        className={cn(
-                          "font-mono text-xs",
-                          character.extraTechnique?.category === category && character.extraTechnique.name === opt
-                            ? "text-accent"
-                            : "text-foreground"
-                        )}
-                      >
-                        {opt}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : null}
       </Card>
       </View>
       ) : null}
@@ -678,6 +807,14 @@ export default function SheetScreen() {
       })}
       </View>
     </Screen>
+    <DiceRoller
+      attributes={effective}
+      conditions={activeConditions}
+      request={rollRequest}
+      onSettled={(roll) => {
+        if (roll.key) setCheck({ key: roll.key, result: roll.result });
+      }}
+    />
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", opacity: dim }]} />
     </View>
   );
