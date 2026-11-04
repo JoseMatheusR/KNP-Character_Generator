@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, KeyboardAvoidingView, Platform, ScrollView, Text, View, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ARCHETYPES, SPECIFIC_SKILLS, COMBAT_TECHNIQUES, TECHNIQUE_CATEGORIES, canSpendAttributePoint } from "@/src/domain/gameData";
-import { COMBAT_TECHNIQUE_DESCRIPTIONS, SPECIFIC_SKILL_DESCRIPTIONS } from "@/src/domain/skillDescriptions";
+import { COMBAT_TECHNIQUE_TEXT, SPECIFIC_SKILLS_TEXT } from "@/src/domain/skillDescriptions";
+import { SkillTextView } from "@/src/components/sheet/SkillTextView";
 import {
   borrowedSkillOptions,
   extraEvadeOptions,
@@ -136,7 +137,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
       <View className="gap-2 mb-4">
         <Text className="font-display text-sm font-bold text-foreground">{cfg.label}</Text>
         {options.map((opt) => {
-          const description = COMBAT_TECHNIQUE_DESCRIPTIONS[opt] ?? homebrew.find((s) => s.name === opt)?.description;
+          const description = homebrew.find((s) => s.name === opt)?.description;
           return (
             <Pressable
               key={opt}
@@ -156,9 +157,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                 <Text className="flex-1 font-mono text-sm leading-5 text-foreground">{opt}</Text>
                 <Text className={cn("ml-3 text-lg", techniques[cat] === opt ? "text-sand" : "text-border")}>●</Text>
               </View>
-              {description ? (
-                <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{description}</Text>
-              ) : null}
+              <SkillTextView text={COMBAT_TECHNIQUE_TEXT[opt]} fallback={description} />
             </Pressable>
           );
         })}
@@ -323,9 +322,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
               </Text>
             </View>
             {specificOptions.map((sk) => {
-              const description =
-                SPECIFIC_SKILL_DESCRIPTIONS[sk] ??
-                brew.getSpecificSkills(archetypeId).find((item) => item.name === sk)?.description;
+              const description = brew.getSpecificSkills(archetypeId).find((item) => item.name === sk)?.description;
               return (
                 <Pressable
                   key={sk}
@@ -343,9 +340,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                     <Text className="flex-1 font-mono text-sm text-foreground">{sk}</Text>
                     <Text className={cn("ml-3 text-lg", specificSkill === sk ? "text-sand" : "text-border")}>●</Text>
                   </View>
-                  {description ? (
-                    <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{description}</Text>
-                  ) : null}
+                  <SkillTextView text={SPECIFIC_SKILLS_TEXT[sk]} fallback={description} />
                 </Pressable>
               );
             })}
@@ -355,9 +350,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                 <Text className="font-mono text-xs leading-5 text-muted-foreground">
                   Saga de um vaqueiro pede uma perícia específica de outro arquétipo, exceto A Aberração.
                 </Text>
-                {borrowedSkillOptions(archetypeId).map((sk) => {
-                  const description = SPECIFIC_SKILL_DESCRIPTIONS[sk];
-                  return (
+                {borrowedSkillOptions(archetypeId).map((sk) => (
                     <Pressable
                       key={sk}
                       onPress={() => {
@@ -370,12 +363,9 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                       )}
                     >
                       <Text className="font-mono text-sm text-foreground">{borrowedSkill === sk ? "■ " : "□ "}{sk}</Text>
-                      {description ? (
-                        <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{description}</Text>
-                      ) : null}
+                      <SkillTextView text={SPECIFIC_SKILLS_TEXT[sk]} />
                     </Pressable>
-                  );
-                })}
+                ))}
               </View>
             ) : null}
           </View>
@@ -399,9 +389,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                   Concedida · {COMBAT_TECHNIQUES[technique.category].label}
                 </Text>
                 <Text className="mt-1 font-mono text-sm text-foreground">{technique.name}</Text>
-                <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">
-                  {COMBAT_TECHNIQUE_DESCRIPTIONS[technique.name]}
-                </Text>
+                <SkillTextView text={COMBAT_TECHNIQUE_TEXT[technique.name]} />
               </View>
             ))}
             {renderTechniques("attack")}
@@ -422,9 +410,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                     )}
                   >
                     <Text className="font-mono text-sm text-foreground">{extraEvadeTechnique === opt ? "■ " : "□ "}{opt}</Text>
-                    <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">
-                      {COMBAT_TECHNIQUE_DESCRIPTIONS[opt]}
-                    </Text>
+                    <SkillTextView text={COMBAT_TECHNIQUE_TEXT[opt]} />
                   </Pressable>
                 ))}
               </View>
@@ -462,9 +448,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                         )}
                       >
                         <Text className="font-mono text-sm text-foreground">{extraTechnique.name === opt ? "■ " : "□ "}{opt}</Text>
-                        <Text className="mt-2 font-mono text-xs leading-5 text-muted-foreground">
-                          {COMBAT_TECHNIQUE_DESCRIPTIONS[opt]}
-                        </Text>
+                        <SkillTextView text={COMBAT_TECHNIQUE_TEXT[opt]} />
                       </Pressable>
                     ))
                   : null}
