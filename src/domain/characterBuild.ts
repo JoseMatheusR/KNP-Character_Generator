@@ -91,7 +91,30 @@ export function vontadeFromSkills(
   return skillNames(character).includes(REZA_SKILL) ? 1 : 0;
 }
 
+const MISPLACED_EVADE = "Esquiva e Ação";
+
+function relocateMisplacedEvade(character: Character): Character {
+  const combatTechniques = { ...character.combatTechniques };
+  let extraEvadeTechnique = character.extraEvadeTechnique ?? null;
+  let extraTechnique = character.extraTechnique ?? null;
+  const parked = [combatTechniques.defend, extraTechnique?.category === "defend" ? extraTechnique.name : null].filter(
+    (name): name is string => name === MISPLACED_EVADE
+  );
+  if (parked.length === 0) return character;
+  if (combatTechniques.defend === MISPLACED_EVADE) combatTechniques.defend = "";
+  if (extraTechnique?.category === "defend" && extraTechnique.name === MISPLACED_EVADE) extraTechnique = null;
+  for (const name of parked) {
+    if (!combatTechniques.evade) combatTechniques.evade = name;
+    else if (combatTechniques.evade !== name && extraEvadeTechnique !== name) {
+      if (!extraEvadeTechnique) extraEvadeTechnique = name;
+      else if (!extraTechnique) extraTechnique = { category: "evade", name };
+    }
+  }
+  return { ...character, combatTechniques, extraEvadeTechnique, extraTechnique };
+}
+
 export function normalizeCharacterBuild(character: Character): Character {
+  character = relocateMisplacedEvade(character);
   const specificSkill = renamedSkill(character.specificSkill) ?? character.specificSkill;
   const borrowedSkill = needsBorrowedSkill(specificSkill) ? renamedSkill(character.borrowedSkill) : null;
   const combatTechniques = {

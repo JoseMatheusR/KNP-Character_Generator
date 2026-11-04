@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { borrowedSkillOptions, grantedTechniques, harmoniaFromSkills, needsExtraEvade, needsExtraTechnique, vontadeFromSkills } from "@/src/domain/characterBuild";
-import { canSpendAttributePoint } from "@/src/domain/gameData";
+import { borrowedSkillOptions, grantedTechniques, harmoniaFromSkills, needsExtraEvade, needsExtraTechnique, normalizeCharacterBuild, vontadeFromSkills } from "@/src/domain/characterBuild";
+import { canSpendAttributePoint, COMBAT_TECHNIQUES } from "@/src/domain/gameData";
+import { COMBAT_TECHNIQUE_TEXT } from "@/src/domain/skillDescriptions";
 import { isValidBonusDistribution, getEffectiveAttributes, toggleSheetCondition } from "@/src/domain/characterRules";
 import { attributeRollModifier, rollResultFromTotal } from "@/src/domain/diceRules";
 import { buildArchive, mergeArchive, parseArchive } from "@/src/lib/archiveBackup";
@@ -113,6 +114,31 @@ describe("characterRules", () => {
     expect(options).toContain("Marotagem");
     expect(options).not.toContain("São amores");
     expect(options).not.toContain("Erro");
+  });
+
+  it("keeps three evade techniques and leaves Esquiva out of defend", () => {
+    expect(COMBAT_TECHNIQUES.evade.options).toEqual(["Esquiva e Ação", "Avaliação Rápida", "Sentir o Ambiente"]);
+    expect(COMBAT_TECHNIQUES.defend.options).not.toContain("Esquiva e Ação");
+    expect(COMBAT_TECHNIQUE_TEXT["Esquiva e Ação"]?.failure).toBeTruthy();
+    expect(COMBAT_TECHNIQUE_TEXT.Investida?.partial).toBeTruthy();
+  });
+
+  it("moves a saved Esquiva e Ação out of Defender e Manobrar", () => {
+    const moved = normalizeCharacterBuild({
+      ...baseChar,
+      combatTechniques: { attack: "Investida", evade: "", defend: "Esquiva e Ação", heal: "Sincronizar Pulso" },
+    });
+    expect(moved.combatTechniques.evade).toBe("Esquiva e Ação");
+    expect(moved.combatTechniques.defend).toBe("");
+
+    const parked = normalizeCharacterBuild({
+      ...baseChar,
+      specificSkill: "Marotagem",
+      combatTechniques: { attack: "Investida", evade: "Sentir o Ambiente", defend: "Esquiva e Ação", heal: "Sincronizar Pulso" },
+    });
+    expect(parked.combatTechniques.evade).toBe("Sentir o Ambiente");
+    expect(parked.extraEvadeTechnique).toBe("Esquiva e Ação");
+    expect(parked.combatTechniques.defend).toBe("");
   });
 
   it("asks A Guarda for one extra technique of any type", () => {

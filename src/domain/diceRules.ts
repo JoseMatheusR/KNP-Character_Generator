@@ -18,3 +18,10 @@ export function rollResultFromTotal(total: number): RollResult {
   if (total <= 9) return "SUCESSO PARCIAL";
   return "SUCESSO COMPLETO";
 }
+
+export function roll2d6(modifier: number) {
+  const d1 = Math.floor(Math.random() * 6) + 1;
+  const d2 = Math.floor(Math.random() * 6) + 1;
+  const total = d1 + d2 + modifier;
+  return { d1, d2, modifier, total, result: rollResultFromTotal(total) };
+}

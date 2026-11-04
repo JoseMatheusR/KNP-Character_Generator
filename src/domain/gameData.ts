@@ -115,6 +115,13 @@ export const SPECIFIC_SKILLS: Record<string, string[]> = {
 export const TECHNIQUE_CATEGORIES = ["attack", "defend", "evade", "heal"] as const;
 export type TechniqueCategory = (typeof TECHNIQUE_CATEGORIES)[number];
 
+export const TECHNIQUE_ROLL_ATTRIBUTE: Record<TechniqueCategory, AttributeKey> = {
+  attack: "foco",
+  defend: "vontade",
+  evade: "criatividade",
+  heal: "harmonia",
+};
+
 export const COMBAT_TECHNIQUES: Record<TechniqueCategory, { label: string; options: string[] }> = {
   attack: {
     label: "Atacar e Avançar",
@@ -122,11 +129,11 @@ export const COMBAT_TECHNIQUES: Record<TechniqueCategory, { label: string; optio
   },
   defend: {
     label: "Defender e Manobrar",
-    options: ["Aguentar o Golpe", "Manter-se Firme", "Proteger", "Esquiva e Ação"],
+    options: ["Aguentar o Golpe", "Manter-se Firme", "Proteger"],
   },
   evade: {
     label: "Evadir e Observar",
-    options: ["Avaliação Rápida", "Sentir o Ambiente"],
+    options: ["Esquiva e Ação", "Avaliação Rápida", "Sentir o Ambiente"],
   },
   heal: {
     label: "Curar e Restaurar",
