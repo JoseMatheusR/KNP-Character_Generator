@@ -251,6 +251,8 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
                   <Text className="border border-border bg-muted px-3 py-1 font-mono text-xs text-accent">HP_{a.hp}</Text>
                 </View>
                 <Text className="mt-2 font-mono text-sm leading-5 text-muted-foreground">{a.description}</Text>
+                <Text className="mt-3 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">Dilema</Text>
+                <Text className="mt-1 font-mono text-sm leading-5 text-muted-foreground">{a.dilemma}</Text>
               </Pressable>
             ))}
           </View>

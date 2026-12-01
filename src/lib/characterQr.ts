@@ -1,14 +1,17 @@
 import type { Attributes, Character, ExtraTechnique, TechniqueCategory } from "@/src/domain/character";
 import { normalizeCharacterBuild } from "@/src/domain/characterBuild";
+import { parseSkillEffect, type SkillEffect } from "@/src/domain/skillEffects";
 import type { HomebrewSkill } from "@/src/storage/homebrew";
 
 const PREFIX = "knp:1:";
+export const QR_PAYLOAD_LIMIT = 2400;
 
 export interface SharedHomebrew {
   name: string;
   description: string;
   type: HomebrewSkill["type"];
   archetypeId?: string;
+  effects?: SkillEffect;
 }
 
 export interface DecodedCharacterQr {
@@ -48,11 +51,12 @@ export function homebrewForCharacter(character: Character, items: HomebrewSkill[
   );
   return items
     .filter((item) => names.has(item.name))
-    .map(({ name, description, type, archetypeId }) => ({
+    .map(({ name, description, type, archetypeId, effects }) => ({
       name,
       description,
       type,
       ...(archetypeId ? { archetypeId } : {}),
+      ...(effects ? { effects } : {}),
     }));
 }
 
@@ -81,12 +85,14 @@ function sharedHomebrew(value: unknown): SharedHomebrew[] {
     ) {
       return [];
     }
+    const effects = parseSkillEffect(record.effects);
     return [
       {
         name: record.name,
         description: record.description,
         type,
         ...(typeof record.archetypeId === "string" && record.archetypeId ? { archetypeId: record.archetypeId } : {}),
+        ...(effects ? { effects } : {}),
       },
     ];
   });

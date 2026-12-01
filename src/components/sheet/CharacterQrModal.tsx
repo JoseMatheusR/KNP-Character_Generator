@@ -3,7 +3,7 @@ import { Modal, Pressable, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Character } from "@/src/domain/character";
-import { encodeCharacterQr } from "@/src/lib/characterQr";
+import { encodeCharacterQr, QR_PAYLOAD_LIMIT } from "@/src/lib/characterQr";
 import { loadHomebrew } from "@/src/storage/homebrew";
 import { Button } from "@/src/components/ui/Button";
 import { useAppTheme } from "@/src/theme/Theme";
@@ -18,7 +18,7 @@ export function CharacterQrModal({ character, onClose }: Props) {
   const { vars } = useAppTheme();
   const [loaded, setLoaded] = useState<{ character: Character; value: string } | null>(null);
   const value = !character ? null : loaded?.character === character ? loaded.value : encodeCharacterQr(character);
-  const tooBig = (value?.length ?? 0) > 2400;
+  const tooBig = (value?.length ?? 0) > QR_PAYLOAD_LIMIT;
 
   useEffect(() => {
     if (!character) return;

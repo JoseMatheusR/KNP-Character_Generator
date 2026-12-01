@@ -3,6 +3,7 @@ import { useFocusEffect } from "expo-router";
 import type { Character } from "@/src/domain/character";
 import { normalizeCharacterBuild } from "@/src/domain/characterBuild";
 import { getDebuffs, getEffectiveAttributes, toggleSheetCondition } from "@/src/domain/characterRules";
+import type { SkillEffect } from "@/src/domain/skillEffects";
 import * as charStorage from "@/src/storage/characters";
 
 export function useCharacter(charId: string) {
@@ -12,6 +13,7 @@ export function useCharacter(charId: string) {
   const reload = useCallback(async () => {
     setLoading(true);
     const stored = await charStorage.getCharacterById(charId);
+    if (stored) await charStorage.touchCharacter(charId);
     setCharacter(stored ? normalizeCharacterBuild(stored.data) : null);
     setLoading(false);
   }, [charId]);
@@ -70,7 +72,8 @@ export function useCharacter(charId: string) {
     updateHp,
     toggleDamageMarker,
     toggleCondition,
-    getEffectiveAttributes: () => (character ? getEffectiveAttributes(character) : null),
+    getEffectiveAttributes: (homebrew: { name: string; effects?: SkillEffect }[] = []) =>
+      character ? getEffectiveAttributes(character, homebrew) : null,
     getDebuffs: () => (character ? getDebuffs(character) : null),
   };
 }

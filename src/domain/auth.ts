@@ -15,5 +15,6 @@ export interface StoredCharacter {
   userId: string;
   folderId: string | null;
   createdAt: string;
+  lastOpenedAt?: string;
   data: import("./character").Character;
 }

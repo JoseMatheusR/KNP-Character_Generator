@@ -3,9 +3,10 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { CollapsingBlock, LIFT, RisingPanel } from "@/src/components/sheet/RisingPanel";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { AttributeKey, Attributes } from "@/src/domain/character";
+import type { AttributeKey, Attributes, TechniqueCategory } from "@/src/domain/character";
 import { ATTRIBUTE_LABELS } from "@/src/domain/gameData";
-import { attributeRollModifier, roll2d6, rollResultFromTotal, type RollResult } from "@/src/domain/diceRules";
+import { roll2d6, rollResultFromTotal, type RollResult } from "@/src/domain/diceRules";
+import { composeRollModifier, type SkillEffect } from "@/src/domain/skillEffects";
 import * as rollStorage from "@/src/storage/rollHistory";
 import type { RollEntry } from "@/src/storage/rollHistory";
 import { Button } from "@/src/components/ui/Button";
@@ -40,6 +41,7 @@ export interface RollRequest {
   bonus?: number;
   flat?: boolean;
   label: string;
+  category?: TechniqueCategory;
 }
 
 export interface SettledRoll {
@@ -113,11 +115,13 @@ function DieFace({ value, tumbling }: { value: number; tumbling: boolean }) {
 export function DiceRoller({
   attributes,
   conditions,
+  effects = [],
   request,
   onSettled,
 }: {
   attributes: Attributes;
   conditions: string[];
+  effects?: SkillEffect[];
   request?: RollRequest | null;
   onSettled?: (roll: SettledRoll) => void;
 }) {
@@ -125,7 +129,7 @@ export function DiceRoller({
   const { height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const [attribute, setAttribute] = useState<AttributeKey>("foco");
-  const [pin, setPin] = useState<{ bonus: number; flat: boolean; label: string } | null>(null);
+  const [pin, setPin] = useState<{ bonus: number; flat: boolean; label: string; category?: TechniqueCategory } | null>(null);
   const [result, setResult] = useState<{ d1: number; d2: number; modifier: number; total: number; label: string } | null>(null);
   const [faces, setFaces] = useState<[number, number]>([6, 6]);
   const [rolling, setRolling] = useState(false);
@@ -150,9 +154,24 @@ export function DiceRoller({
   }, []);
 
   const rollNow = useCallback(
-    (spec: { attribute: AttributeKey; bonus: number; flat: boolean; label: string; key?: string }) => {
-      const mod =
-        (spec.flat ? 0 : attributeRollModifier(spec.attribute, attributes[spec.attribute], conditions)) + spec.bonus;
+    (spec: {
+      attribute: AttributeKey;
+      bonus: number;
+      flat: boolean;
+      label: string;
+      key?: string;
+      category?: TechniqueCategory;
+    }) => {
+      const mod = spec.flat
+        ? spec.bonus
+        : composeRollModifier({
+            attribute: spec.attribute,
+            attributeValue: attributes[spec.attribute],
+            conditions,
+            category: spec.category,
+            skillBonus: spec.bonus,
+            effects,
+          });
       const { d1, d2, total } = roll2d6(mod);
       if (timer.current) clearInterval(timer.current);
       setFaces([Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1]);
@@ -177,7 +196,7 @@ export function DiceRoller({
         void rollStorage.addRoll(d1, d2, { attribute: spec.label, modifier: mod }).then(loadHistory);
       }, 220);
     },
-    [attributes, conditions, loadHistory, resultOpacity]
+    [attributes, conditions, effects, loadHistory, resultOpacity]
   );
 
   useEffect(() => {
@@ -210,9 +229,10 @@ export function DiceRoller({
       flat: Boolean(request.flat),
       label: request.label,
       key: request.key,
+      category: request.category,
     };
     setAttribute(next.attribute);
-    setPin({ bonus: next.bonus, flat: next.flat, label: next.label });
+    setPin({ bonus: next.bonus, flat: next.flat, label: next.label, category: next.category });
     setOpen(true);
     rollNow(next);
   }, [request, rollNow]);
@@ -273,6 +293,7 @@ export function DiceRoller({
                     bonus: pin?.bonus ?? 0,
                     flat: Boolean(pin?.flat),
                     label: pin?.label ?? ATTRIBUTE_LABELS[attribute],
+                    category: pin?.category,
                   })
                 }
                 disabled={rolling}

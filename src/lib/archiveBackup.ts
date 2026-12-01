@@ -1,5 +1,6 @@
 import type { Character } from "@/src/domain/character";
 import type { CharacterFolder, StoredCharacter } from "@/src/domain/auth";
+import { parseSkillEffect } from "@/src/domain/skillEffects";
 import { decodeCharacterQr, encodeCharacterQr } from "@/src/lib/characterQr";
 import type { HomebrewSkill } from "@/src/storage/homebrew";
 
@@ -96,6 +97,7 @@ export function parseArchive(raw: string): ArchiveBackup {
     ) {
       return [];
     }
+    const effects = parseSkillEffect(skill.effects);
     return [
       {
         id: skill.id,
@@ -103,6 +105,7 @@ export function parseArchive(raw: string): ArchiveBackup {
         description: skill.description,
         type: skill.type as HomebrewSkill["type"],
         ...(typeof skill.archetypeId === "string" && skill.archetypeId ? { archetypeId: skill.archetypeId } : {}),
+        ...(effects ? { effects } : {}),
       },
     ];
   });

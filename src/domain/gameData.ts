@@ -14,6 +14,7 @@ export interface ArchetypeData {
   attributes: Attributes;
   skill: string;
   description: string;
+  dilemma: string;
 }
 
 export const ARCHETYPES: ArchetypeData[] = [
@@ -24,6 +25,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 0, foco: 1, harmonia: -1, vontade: 1 },
     skill: "Beber, cair e levantar",
     description: "Guerreiro do sertão digital. Sobrevive na brutalidade das ruas com garra e instinto.",
+    dilemma:
+      "Você é adepto à revolução do Neo Cangaço, mas até que ponto você irá se igualar aos vilões para atingir seu objetivo e trazer igualdade?",
   },
   {
     id: "marginalizado",
@@ -32,6 +35,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 1, foco: -1, harmonia: 0, vontade: 1 },
     skill: "Asa Branca",
     description: "Esquecido pelo sistema. Usa a criatividade e a raiva como armas contra a opressão.",
+    dilemma:
+      "Você é, desde que nasceu, uma pessoa desfavorecida e sente inveja/ódio de quem está no topo. Porém, você continuará submisso ao sistema, ou se arriscará em busca da igualdade?",
   },
   {
     id: "androide",
@@ -40,6 +45,7 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 1, foco: 1, harmonia: 0, vontade: -1 },
     skill: "Mandacaru",
     description: "Máquina com consciência. Processa o mundo com lógica fria mas busca algo mais.",
+    dilemma: "Você não é humano, pelo menos, não totalmente. Então, para que você foi feito e qual é o seu propósito?",
   },
   {
     id: "guarda",
@@ -48,6 +54,7 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 0, foco: 1, harmonia: -1, vontade: 1 },
     skill: "Kryptônia",
     description: "Braço armado da ordem. Protege interesses — nem sempre os do povo.",
+    dilemma: "Você é responsável por manter a segurança, já sua moral, é quem define quem deve ser protegido.",
   },
   {
     id: "empresario",
@@ -56,6 +63,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 1, foco: -1, harmonia: 1, vontade: 0 },
     skill: "Dezessete e setecentos",
     description: "Manipulador nato. Move as engrenagens do poder com palavras e créditos.",
+    dilemma:
+      "Você é um parceiro da Valianty cansado da vida, cheio de trabalhos e responsabilidades, você quer mudar sua vida para melhor.",
   },
   {
     id: "aberracao",
@@ -64,6 +73,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 0, foco: 1, harmonia: -1, vontade: 1 },
     skill: "Cristal quebrado",
     description: "Mutação do Patônio. Poder instável e destrutivo correndo nas veias.",
+    dilemma:
+      "Você foi mudado e transformado por conta da radiação do Patônio, e agora não é mais visto como um ser humano para a sociedade.",
   },
   {
     id: "fiel",
@@ -72,6 +83,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: -1, foco: -1, harmonia: 0, vontade: 2 },
     skill: "Olha pro Céu",
     description: "Devoto que enfrenta o kaos com a fé. A crença sustenta, e também cega.",
+    dilemma:
+      "Você é um devoto, um religioso que supera o kaos com auxílio da sua fé, inspirando seus aliados e a si mesmo, mas o quanto a sua fé te deixa cego sobre a realidade?",
   },
   {
     id: "artesao",
@@ -80,6 +93,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 2, foco: 0, harmonia: 0, vontade: -1 },
     skill: "Olhar do Artesão",
     description: "Enxerga solução onde os outros só veem kaos. Criar o novo tem um preço.",
+    dilemma:
+      "Você é um inventor, sua mente enxerga soluções onde os outros só veem kaos, mas até que ponto sua busca por criar o novo te faz esquecer das consequências do que constrói?",
   },
   {
     id: "artista",
@@ -88,6 +103,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 2, foco: -2, harmonia: 1, vontade: 0 },
     skill: "Performance Impactante",
     description: "Expressa o mundo pela arte, pela dor e pelo kaos.",
+    dilemma:
+      "Você é um artista que expressa o mundo através da arte, da dor e do kaos que carrega dentro de si. Sua arte toca corações e inspira almas, mas até que ponto sua necessidade de criar te afasta da própria realidade?",
   },
   {
     id: "capanga",
@@ -96,6 +113,8 @@ export const ARCHETYPES: ArchetypeData[] = [
     attributes: { criatividade: 0, foco: -1, harmonia: 1, vontade: 1 },
     skill: "Cavaleiros do Forró",
     description: "Força e obediência o mantêm vivo. Seguir ordens cobra quem ele é.",
+    dilemma:
+      "Você é um capanga, membro de uma gangue ou de uma organização qualquer. Sua força e obediência te mantém vivo no kaos, mas até que ponto seguir ordens te faz esquecer quem você realmente é?",
   },
 ];
 

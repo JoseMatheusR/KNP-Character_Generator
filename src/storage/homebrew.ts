@@ -1,3 +1,4 @@
+import type { SkillEffect } from "@/src/domain/skillEffects";
 import { randomId } from "@/src/lib/randomId";
 import { HOMEBREW_KEY } from "./keys";
 import { loadJson, saveJson } from "./asyncJson";
@@ -8,6 +9,7 @@ export interface HomebrewSkill {
   description: string;
   type: "specific" | "combat-attack" | "combat-evade" | "combat-defend" | "combat-heal";
   archetypeId?: string;
+  effects?: SkillEffect;
 }
 
 export async function loadHomebrew(): Promise<HomebrewSkill[]> {

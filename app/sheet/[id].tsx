@@ -28,6 +28,7 @@ import {
   normalizeCharacterBuild,
 } from "@/src/domain/characterBuild";
 import { conditionsReplacedBy, getBuiltAttributes } from "@/src/domain/characterRules";
+import { effectsForCharacter } from "@/src/domain/skillEffects";
 import type { RollResult } from "@/src/domain/diceRules";
 import {
   ARCHETYPE_SKILLS,
@@ -233,8 +234,9 @@ export default function SheetScreen() {
     );
   }
 
-  const effective = getEffectiveAttributes()!;
-  const normal = getBuiltAttributes(character);
+  const effective = getEffectiveAttributes(brew.items)!;
+  const normal = getBuiltAttributes(character, brew.items);
+  const skillEffects = effectsForCharacter(character, brew.items);
   const activeConditions = [
     ...character.negativeConditions,
     ...character.combatConditions,
@@ -246,7 +248,7 @@ export default function SheetScreen() {
     ...brew.getSpecificSkills(character.archetype).map((s) => s.name),
   ];
 
-  const rollMove = (key: string, name: string, roll: SkillRoll) => {
+  const rollMove = (key: string, name: string, roll: SkillRoll, category?: TechniqueCategory) => {
     rollToken.current += 1;
     setRollRequest({
       token: rollToken.current,
@@ -255,12 +257,14 @@ export default function SheetScreen() {
       bonus: roll.bonus,
       flat: roll.flat,
       label: name,
+      category,
     });
   };
 
   const moveCard = (item: {
     key: string;
     category: string;
+    rollCategory?: TechniqueCategory;
     name: string;
     roll?: SkillRoll;
     text?: SkillText;
@@ -336,7 +340,7 @@ export default function SheetScreen() {
         {roll ? (
           <RisingPanel open={open}>
             <Pressable
-              onPress={() => rollMove(item.key, item.name, roll)}
+              onPress={() => rollMove(item.key, item.name, roll, item.rollCategory)}
               className="mt-3 min-h-[40px] items-center justify-center border border-primary bg-primary"
             >
               <Text className="font-mono text-xs font-bold text-white">ROLAR · {rollStat(roll)}</Text>
@@ -613,6 +617,12 @@ export default function SheetScreen() {
           {archetype?.name}
           {character.origin ? ` • ${character.origin}` : ""}
         </Text>
+        {archetype?.dilemma ? (
+          <>
+            <Text className="mt-3 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">Dilema</Text>
+            <Text className="mt-1 font-mono text-sm leading-5 text-muted-foreground">{archetype.dilemma}</Text>
+          </>
+        ) : null}
       </Card>
 
       <View className="flex-row border border-border">
@@ -736,6 +746,7 @@ export default function SheetScreen() {
           moveCard({
             key: item.key,
             category: item.label,
+            rollCategory: item.category,
             name: item.name,
             roll: item.name ? { attribute: TECHNIQUE_ROLL_ATTRIBUTE[item.category] } : undefined,
             text: COMBAT_TECHNIQUE_TEXT[item.name],
@@ -812,6 +823,7 @@ export default function SheetScreen() {
     <DiceRoller
       attributes={effective}
       conditions={activeConditions}
+      effects={skillEffects}
       request={rollRequest}
       onSettled={(roll) => {
         if (roll.key) setCheck({ key: roll.key, result: roll.result });

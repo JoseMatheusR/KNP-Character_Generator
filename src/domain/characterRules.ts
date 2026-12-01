@@ -1,6 +1,6 @@
 import type { Attributes, AttributeKey, Character } from "./character";
-import { harmoniaFromSkills, vontadeFromSkills } from "./characterBuild";
 import { NEGATIVE_CONDITIONS, POSITIVE_CONDITIONS, type ConditionEffect } from "./gameData";
+import { attributeBonusFromEffects, effectsForCharacter, type SkillEffect } from "./skillEffects";
 
 function addEffects(total: Attributes, conditions: ConditionEffect[], active: string[]) {
   for (const condition of conditions) {
@@ -18,17 +18,24 @@ export function getDebuffs(character: Character): Attributes {
   return debuffs;
 }
 
-export function getBuiltAttributes(character: Character): Attributes {
+export function getBuiltAttributes(
+  character: Character,
+  homebrew: { name: string; effects?: SkillEffect }[] = []
+): Attributes {
+  const bonus = attributeBonusFromEffects(effectsForCharacter(character, homebrew));
   return {
-    foco: character.baseAttributes.foco + character.bonusAttributes.foco,
-    vontade: character.baseAttributes.vontade + character.bonusAttributes.vontade + vontadeFromSkills(character),
-    harmonia: character.baseAttributes.harmonia + character.bonusAttributes.harmonia + harmoniaFromSkills(character),
-    criatividade: character.baseAttributes.criatividade + character.bonusAttributes.criatividade,
+    foco: character.baseAttributes.foco + character.bonusAttributes.foco + bonus.foco,
+    vontade: character.baseAttributes.vontade + character.bonusAttributes.vontade + bonus.vontade,
+    harmonia: character.baseAttributes.harmonia + character.bonusAttributes.harmonia + bonus.harmonia,
+    criatividade: character.baseAttributes.criatividade + character.bonusAttributes.criatividade + bonus.criatividade,
   };
 }
 
-export function getEffectiveAttributes(character: Character): Attributes {
-  const built = getBuiltAttributes(character);
+export function getEffectiveAttributes(
+  character: Character,
+  homebrew: { name: string; effects?: SkillEffect }[] = []
+): Attributes {
+  const built = getBuiltAttributes(character, homebrew);
   const debuffs = getDebuffs(character);
   return {
     foco: built.foco + debuffs.foco,
@@ -50,6 +57,21 @@ const REPLACED_BY: Record<string, string[]> = {
   Resoluto: ["Insegurança", "Desconforto"],
   Compassivo: ["Raiva", "Paranoico"],
 };
+
+export function resetSheet(character: Character): Character {
+  return {
+    ...character,
+    currentHp: character.baseHp,
+    negativeConditions: [],
+    combatConditions: [],
+    positiveConditions: [],
+    damageMarkers: [],
+  };
+}
+
+export function duplicateCharacter(character: Character): Character {
+  return { ...character, name: `${character.name} (cópia)` };
+}
 
 export function conditionsReplacedBy(condition: string): string[] {
   return REPLACED_BY[condition] ?? [];

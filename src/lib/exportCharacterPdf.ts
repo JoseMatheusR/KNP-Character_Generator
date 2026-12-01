@@ -60,7 +60,7 @@ export function buildCharacterHtml(
   homebrew: HomebrewSkill[] = []
 ): string {
   const archetype = ARCHETYPES.find((a) => a.id === character.archetype);
-  const attributes = getBuiltAttributes(character);
+  const attributes = getBuiltAttributes(character, homebrew);
   const value = (key: keyof typeof attributes) => {
     const total = attributes[key];
     return `${total >= 0 ? "+" : ""}${total}`;

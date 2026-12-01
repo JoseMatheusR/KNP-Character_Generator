@@ -33,11 +33,13 @@ export async function addCharacter(
   folderId: string | null = null
 ): Promise<string> {
   const id = randomId();
+  const createdAt = new Date().toISOString();
   const entry: StoredCharacter = {
     id,
     userId,
     folderId,
-    createdAt: new Date().toISOString(),
+    createdAt,
+    lastOpenedAt: createdAt,
     data,
   };
   const all = [...(await loadAllCharacters()), entry];
@@ -57,6 +59,25 @@ export async function patchCharacterData(charId: string, patch: Partial<Characte
     c.id === charId ? { ...c, data: { ...c.data, ...patch } } : c
   );
   await saveJson(CHARS_KEY, updated);
+}
+
+export async function touchCharacter(id: string): Promise<void> {
+  const all = await loadAllCharacters();
+  if (!all.some((character) => character.id === id)) return;
+  const openedAt = new Date().toISOString();
+  await saveJson(
+    CHARS_KEY,
+    all.map((character) => (character.id === id ? { ...character, lastOpenedAt: openedAt } : character))
+  );
+}
+
+export function sortCharactersByRecentAccess(characters: StoredCharacter[]): StoredCharacter[] {
+  return [...characters].sort((a, b) => {
+    const aStamp = a.lastOpenedAt ?? a.createdAt;
+    const bStamp = b.lastOpenedAt ?? b.createdAt;
+    if (aStamp === bStamp) return 0;
+    return aStamp > bStamp ? -1 : 1;
+  });
 }
 
 export async function deleteCharacter(charId: string): Promise<void> {

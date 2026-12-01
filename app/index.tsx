@@ -16,6 +16,7 @@ import { router } from "expo-router";
 import { useCharacterStore } from "@/src/hooks/useCharacterStore";
 import { GUEST_USER_ID } from "@/src/domain/constants";
 import { ARCHETYPES } from "@/src/domain/gameData";
+import { duplicateCharacter, resetSheet } from "@/src/domain/characterRules";
 import { generateRandomCharacter } from "@/src/domain/randomCharacter";
 import { exportCharacterPdf } from "@/src/lib/exportCharacterPdf";
 import { restoreArchiveBackup, shareArchiveBackup } from "@/src/lib/archiveBackupFile";
@@ -23,6 +24,7 @@ import type { Character } from "@/src/domain/character";
 import type { CharacterFolder, StoredCharacter } from "@/src/domain/auth";
 import { CharacterQrModal } from "@/src/components/sheet/CharacterQrModal";
 import { CharacterQrScanner } from "@/src/components/sheet/CharacterQrScanner";
+import { sortCharactersByRecentAccess } from "@/src/storage/characters";
 import { addMissingHomebrew } from "@/src/storage/homebrew";
 import { Button } from "@/src/components/ui/Button";
 import { Input } from "@/src/components/ui/Input";
@@ -192,7 +194,7 @@ export default function DashboardScreen() {
     }).start();
   }, [actionsFor, translateY]);
 
-  const rootChars = store.characters.filter((c) => !c.folderId);
+  const rootChars = sortCharactersByRecentAccess(store.characters.filter((c) => !c.folderId));
 
   const toggleFolder = (id: string) => {
     setExpandedFolders((prev) => {
@@ -247,7 +249,7 @@ export default function DashboardScreen() {
   );
 
   const renderFolder = (folder: CharacterFolder) => {
-    const folderChars = store.characters.filter((c) => c.folderId === folder.id);
+    const folderChars = sortCharactersByRecentAccess(store.characters.filter((c) => c.folderId === folder.id));
     const isExpanded = expandedFolders.has(folder.id);
     return (
       <Card key={folder.id} className="gap-3 p-3">
@@ -576,10 +578,7 @@ export default function DashboardScreen() {
               variant="outline"
               onPress={async () => {
                 if (actionsFor) {
-                  await store.addCharacter(
-                    { ...actionsFor.data, name: `${actionsFor.data.name} (cópia)` },
-                    actionsFor.folderId
-                  );
+                  await store.addCharacter(duplicateCharacter(actionsFor.data), actionsFor.folderId);
                 }
                 closeActions();
               }}
@@ -589,13 +588,7 @@ export default function DashboardScreen() {
               variant="outline"
               onPress={async () => {
                 if (actionsFor) {
-                  await store.updateCharacter(actionsFor.id, {
-                    currentHp: actionsFor.data.baseHp,
-                    negativeConditions: [],
-                    combatConditions: [],
-                    positiveConditions: [],
-                    damageMarkers: [],
-                  });
+                  await store.updateCharacter(actionsFor.id, resetSheet(actionsFor.data));
                 }
                 closeActions();
               }}

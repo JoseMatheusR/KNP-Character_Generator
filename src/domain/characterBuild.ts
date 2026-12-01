@@ -1,12 +1,11 @@
 import type { Character, ExtraTechnique, TechniqueCategory } from "./character";
 import { ARCHETYPES, COMBAT_TECHNIQUES, SPECIFIC_SKILLS, TECHNIQUE_CATEGORIES } from "./gameData";
+import { attributeBonusFromEffects, effectsForCharacter } from "./skillEffects";
 
 export const SAGA_SKILL = "Saga de um vaqueiro";
 export const MAROTAGEM_SKILL = "Marotagem";
 export const COVER_SKILL = "Buscar cobertura";
 export const ASA_BRANCA_SKILL = "Asa Branca";
-export const VEREADOR_SKILL = "Síndrome de Vereador";
-export const REZA_SKILL = "Reza Braba";
 export const KRYPTONIA_SKILL = "Kryptônia";
 const LEGACY_CALM_SKILL = "Voz calma";
 const CALM_SKILL = "Perfil Calmo";
@@ -82,13 +81,13 @@ export function grantedTechniques(
 export function harmoniaFromSkills(
   character: Pick<Character, "archetypeSkill" | "specificSkill" | "borrowedSkill">
 ): number {
-  return skillNames(character).includes(VEREADOR_SKILL) ? 1 : 0;
+  return attributeBonusFromEffects(effectsForCharacter(character, [])).harmonia;
 }
 
 export function vontadeFromSkills(
   character: Pick<Character, "archetypeSkill" | "specificSkill" | "borrowedSkill">
 ): number {
-  return skillNames(character).includes(REZA_SKILL) ? 1 : 0;
+  return attributeBonusFromEffects(effectsForCharacter(character, [])).vontade;
 }
 
 const MISPLACED_EVADE = "Esquiva e Ação";
