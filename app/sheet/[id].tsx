@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { useAppTheme } from "@/src/theme/Theme";
 import { useLocalSearchParams } from "expo-router";
 import { useCharacter } from "@/src/hooks/useCharacter";
 import {
@@ -115,6 +116,7 @@ function ConditionChip({
 }
 
 export default function SheetScreen() {
+  const { colors } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const charId = id!;
   const { character, loading, saveCharacter, updateHp, toggleDamageMarker, toggleCondition, getEffectiveAttributes } =
@@ -226,7 +228,7 @@ export default function SheetScreen() {
   if (loading || !character) {
     return (
       <View className="flex-1 bg-background items-center justify-center">
-        <ActivityIndicator color="#D05E3E" />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -671,7 +673,7 @@ export default function SheetScreen() {
             <Animated.Text
               className="mt-1 font-mono text-2xl font-bold"
               style={{
-                color: hpTone === "down" ? "#E05A47" : hpTone === "up" ? "#9FBA72" : "#F2E7CF",
+                color: hpTone === "down" ? colors.destructive : hpTone === "up" ? colors.success : colors.foreground,
                 transform: [{ scale: editing ? 1 : hpScale }],
               }}
             >

@@ -27,6 +27,7 @@ import { addMissingHomebrew } from "@/src/storage/homebrew";
 import { Button } from "@/src/components/ui/Button";
 import { Input } from "@/src/components/ui/Input";
 import { Card, Screen, SectionHeading } from "@/src/components/ui/Screen";
+import { useAppTheme } from "@/src/theme/Theme";
 
 function FolderChevron({ expanded }: { expanded: boolean }) {
   const [turn] = useState(() => new Animated.Value(expanded ? 1 : 0));
@@ -83,6 +84,7 @@ function FolderBody({ expanded, children }: { expanded: boolean; children: React
 
 export default function DashboardScreen() {
   const store = useCharacterStore(GUEST_USER_ID);
+  const { colors, scheme, toggle, vars } = useAppTheme();
   const [newFolderName, setNewFolderName] = useState("");
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
@@ -299,7 +301,7 @@ export default function DashboardScreen() {
   if (store.loading) {
     return (
       <View className="flex-1 bg-background items-center justify-center">
-        <ActivityIndicator color="#D05E3E" />
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -311,8 +313,18 @@ export default function DashboardScreen() {
         <Text className="font-mono text-sm leading-5 text-muted-foreground">
           Consulte, registre e organize identidades operacionais.
         </Text>
-        <View className="mt-2 self-start border border-border bg-card px-3 py-1">
-          <Text className="font-mono text-xs text-success">● REDE_LOCAL // DADOS_NO_DISPOSITIVO</Text>
+        <View className="mt-2 flex-row items-center justify-between gap-2">
+          <View className="border border-border bg-card px-3 py-1">
+            <Text className="font-mono text-xs text-success">● REDE_LOCAL // DADOS_NO_DISPOSITIVO</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={scheme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"}
+            className="border border-primary bg-primary-soft px-3 py-1"
+            onPress={toggle}
+          >
+            <Text className="font-mono text-xs font-bold text-primary">{scheme === "dark" ? "MODO_CLARO" : "MODO_ESCURO"}</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -469,7 +481,7 @@ export default function DashboardScreen() {
       )}
 
       <Modal visible={!!actionsFor} transparent animationType="none" statusBarTranslucent onRequestClose={closeActions}>
-        <View style={{ flex: 1 }}>
+        <View style={[{ flex: 1 }, vars]}>
           <Pressable style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(0,0,0,0.7)" }} onPress={closeActions} />
           <Animated.View
             style={{
@@ -477,9 +489,9 @@ export default function DashboardScreen() {
               bottom: 0,
               left: 0,
               right: 0,
-              backgroundColor: "#15130F",
+              backgroundColor: colors.card,
               borderTopWidth: 1,
-              borderTopColor: "#7D6C58",
+              borderTopColor: colors.border,
               paddingHorizontal: 16,
               paddingTop: 12,
               paddingBottom: Math.max(insets.bottom, 12),

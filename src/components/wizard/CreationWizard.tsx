@@ -21,6 +21,7 @@ import { Input } from "@/src/components/ui/Input";
 import { PatternBand } from "@/src/components/ui/Screen";
 import { useHomebrew } from "@/src/hooks/useHomebrew";
 import { cn } from "@/src/lib/cn";
+import { useAppTheme } from "@/src/theme/Theme";
 
 const emptyAttrs: Attributes = { foco: 0, vontade: 0, harmonia: 0, criatividade: 0 };
 
@@ -30,6 +31,7 @@ interface Props {
 }
 
 export function CreationWizard({ onComplete, onCancel }: Props) {
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const brew = useHomebrew();
   const [step, setStep] = useState(1);
@@ -183,7 +185,7 @@ export function CreationWizard({ onComplete, onCancel }: Props) {
             <Animated.View
               style={{
                 height: "100%",
-                backgroundColor: "#D05E3E",
+                backgroundColor: colors.primary,
                 width: progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }),
               }}
             />

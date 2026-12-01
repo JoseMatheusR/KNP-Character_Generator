@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DecodedCharacterQr } from "@/src/lib/characterQr";
 import { decodeCharacterQr } from "@/src/lib/characterQr";
 import { Button } from "@/src/components/ui/Button";
+import { useAppTheme } from "@/src/theme/Theme";
 
 interface Props {
   visible: boolean;
@@ -14,6 +15,7 @@ interface Props {
 
 export function CharacterQrScanner({ visible, onClose, onImport }: Props) {
   const insets = useSafeAreaInsets();
+  const { colors, vars } = useAppTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const locked = useRef(false);
 
@@ -34,10 +36,10 @@ export function CharacterQrScanner({ visible, onClose, onImport }: Props) {
 
   return (
     <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <View className="flex-1 bg-background">
+      <View className="flex-1 bg-background" style={vars}>
         {!permission ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color="#D05E3E" />
+            <ActivityIndicator color={colors.primary} />
           </View>
         ) : permission.granted ? (
           <CameraView

@@ -1,3 +1,20 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --color-background: #0b0b09;
+  --color-foreground: #f2e7cf;
+  --color-card: #15130f;
+  --color-card-strong: #201b14;
+  --color-border: #7d6c58;
+  --color-primary: #d05e3e;
+  --color-primary-soft: #3a1c17;
+  --color-accent: #d7a63b;
+  --color-destructive: #e05a47;
+  --color-success: #9fba72;
+  --color-muted: #29231b;
+  --color-muted-foreground: #b5a68f;
+  --color-sand: #e0be83;
+  --color-terminal: #b7cc8a;
+}

@@ -6,6 +6,7 @@ import type { Character } from "@/src/domain/character";
 import { encodeCharacterQr } from "@/src/lib/characterQr";
 import { loadHomebrew } from "@/src/storage/homebrew";
 import { Button } from "@/src/components/ui/Button";
+import { useAppTheme } from "@/src/theme/Theme";
 
 interface Props {
   character: Character | null;
@@ -14,6 +15,7 @@ interface Props {
 
 export function CharacterQrModal({ character, onClose }: Props) {
   const insets = useSafeAreaInsets();
+  const { vars } = useAppTheme();
   const [loaded, setLoaded] = useState<{ character: Character; value: string } | null>(null);
   const value = !character ? null : loaded?.character === character ? loaded.value : encodeCharacterQr(character);
   const tooBig = (value?.length ?? 0) > 2400;
@@ -35,7 +37,7 @@ export function CharacterQrModal({ character, onClose }: Props) {
 
   return (
     <Modal visible={!!character} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <Pressable className="flex-1 items-center justify-center bg-black/80 px-6" onPress={onClose}>
+      <Pressable className="flex-1 items-center justify-center bg-black/80 px-6" style={vars} onPress={onClose}>
         <Pressable
           className="w-full max-w-[420px] border border-border bg-card px-5 py-5"
           style={{ marginBottom: insets.bottom }}

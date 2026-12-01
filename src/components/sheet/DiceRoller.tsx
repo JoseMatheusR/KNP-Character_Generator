@@ -10,6 +10,7 @@ import * as rollStorage from "@/src/storage/rollHistory";
 import type { RollEntry } from "@/src/storage/rollHistory";
 import { Button } from "@/src/components/ui/Button";
 import { cn } from "@/src/lib/cn";
+import { useAppTheme } from "@/src/theme/Theme";
 
 const ATTRIBUTE_KEYS: AttributeKey[] = ["foco", "vontade", "harmonia", "criatividade"];
 
@@ -52,6 +53,7 @@ export interface SettledRoll {
 }
 
 function DieFace({ value, tumbling }: { value: number; tumbling: boolean }) {
+  const { colors } = useAppTheme();
   const tilt = useSharedValue(0);
 
   useEffect(() => {
@@ -81,8 +83,8 @@ function DieFace({ value, tumbling }: { value: number; tumbling: boolean }) {
         width: size,
         height: size,
         borderWidth: 1,
-        borderColor: "#E0BE83",
-        backgroundColor: "#201B14",
+        borderColor: colors.sand,
+        backgroundColor: colors.cardStrong,
       },
       ]}
     >
@@ -99,7 +101,7 @@ function DieFace({ value, tumbling }: { value: number; tumbling: boolean }) {
               height: pip,
               left: pad + column * cell + (cell - pip) / 2,
               top: pad + row * cell + (cell - pip) / 2,
-              backgroundColor: "#E0BE83",
+              backgroundColor: colors.sand,
             }}
           />
         );
